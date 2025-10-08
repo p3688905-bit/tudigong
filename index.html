@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>清廉土地公的飢餓挑戰</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 使用思源宋體或襯線字體，模擬古典氛圍 */
+        body {
+            font-family: 'Inter', 'Noto Serif TC', serif;
+            background: #f7f3e8; /* 淺米黃色背景 */
+            color: #3f2e1e; /* 深棕色文字 */
+        }
+        .container-card {
+            background-color: #ffffff;
+            border: 4px solid #b8944f; /* 土地公廟的金邊 */
+            box-shadow: 0 10px 15px rgba(0, 0, 0, 0.1);
+        }
+        .progress-bar {
+            height: 1.5rem;
+            transition: width 0.5s ease-in-out;
+        }
+        .corruption-btn {
+            background-color: #dc2626; /* 紅色，表示危險 */
+            color: white;
+            transition: background-color 0.3s;
+        }
+        .integrity-btn {
+            background-color: #10b981; /* 綠色，表示正直 */
+            color: white;
+            transition: background-color 0.3s;
+        }
+        .btn-base {
+            padding: 0.75rem 1.5rem;
+            border-radius: 0.5rem;
+            font-weight: 600;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        .btn-base:hover {
+            opacity: 0.9;
+        }
+        /* 避免在手機上產生水平滾動 */
+        .game-area {
+            max-width: 100%;
+        }
+    </style>
+</head>
+<body class="p-4 sm:p-8 flex items-center justify-center min-h-screen">
+
+    <div id="game-area" class="game-area w-full max-w-4xl container-card rounded-xl p-6 sm:p-10">
+
+        <!-- 遊戲標題與說明 -->
+        <h1 class="text-3xl sm:text-4xl font-bold text-center mb-2 text-[#8b5e3c]">清廉土地公的飢餓挑戰</h1>
+        <p class="text-center text-sm sm:text-base mb-6 border-b pb-4 border-[#b8944f]">
+            您是張望齡，要幫助正直的土地公顧某維持清廉（不能收賄）並提供香火，讓他能捱過陰司大計！
+        </p>
+
+        <!-- 遊戲狀態顯示區塊 -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8 text-center font-semibold">
+            <div class="p-3 bg-yellow-100 rounded-lg shadow-inner">
+                <p class="text-sm text-[#8b5e3c]">當前遊戲日</p>
+                <p id="gameDayDisplay" class="text-2xl text-gray-800">0</p>
+            </div>
+            <div class="p-3 bg-green-100 rounded-lg shadow-inner">
+                <p class="text-sm text-[#8b5e3c]">清廉度 (卓異期望)</p>
+                <p id="integrityDisplay" class="text-2xl text-green-700">100</p>
+            </div>
+            <div class="p-3 bg-red-100 rounded-lg shadow-inner">
+                <p class="text-sm text-[#8b5e3c]">賄賂拒絕次數</p>
+                <p id="refusalCountDisplay" class="text-2xl text-red-700">0</p>
+            </div>
+        </div>
+
+        <!-- 香火值/飢餓進度條 -->
+        <div class="mb-8">
+            <h2 class="text-lg font-bold mb-2 text-[#8b5e3c]">土地公香火值 (目標：撐過百日)</h2>
+            <div class="w-full bg-gray-200 rounded-full h-6 relative">
+                <div id="incenseBar" class="progress-bar bg-[#b8944f] rounded-full text-xs flex items-center justify-center text-white" style="width: 100%;">
+                    <span id="incenseValueDisplay" class="absolute left-1/2 transform -translate-x-1/2 text-sm font-bold">10000 / 36500</span>
+                </div>
+            </div>
+            <p id="incenseStatus" class="text-sm mt-2 text-center text-green-600">土地公吃飽了，可撐百日！</p>
+        </div>
+
+        <!-- 互動區塊 -->
+        <div id="actionArea" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <!-- 1. 小額香火 (清官俸祿) -->
+            <button id="prayButton" onclick="addIncense(50)" class="btn-base bg-yellow-500 hover:bg-yellow-600 text-white">
+                🙏 供奉小額香火 (獲取 50 香火)
+                <p class="text-xs mt-1">(地方清苦，聊表心意)</p>
+            </button>
+
+            <!-- 2. 大額牲牢 (張望齡的報恩) -->
+            <button id="feastButton" onclick="triggerFeast()" disabled class="btn-base bg-orange-600 hover:bg-orange-700 text-white opacity-50 cursor-not-allowed">
+                🍗 具牲牢祭之 (等待 30 天)
+                <p id="feastCooldown" class="text-xs mt-1">下次供奉：剩 30 日</p>
+            </button>
+        </div>
+
+        <!-- 訊息區 -->
+        <div id="messageBox" class="mt-8 p-4 bg-gray-100 border border-gray-300 rounded-lg h-24 overflow-y-auto">
+            <p class="text-gray-600">遊戲開始：土地公顧某曰：「我現為本處土地神，雖作土地，往往受餓。」</p>
+        </div>
+    </div>
+
+    <!-- 賄賂事件彈窗 (Modal for Corruption) -->
+    <div id="corruptionModal" class="hidden fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 z-50">
+        <div class="container-card w-full max-w-lg rounded-xl p-6 sm:p-8 text-center">
+            <h2 class="text-2xl font-bold mb-4 text-red-700">🚨 突發事件：鬼棍進獻賄賂 🚨</h2>
+            <p id="corruptionText" class="mb-6 text-lg">地方鬼棍前來進獻 $5000 香火，只求土地公您幫忙壓下平素黯昧之事，濫作威福。您要收受嗎？</p>
+            <div class="flex flex-col sm:flex-row justify-center gap-4">
+                <button onclick="handleCorruption(true)" class="btn-base integrity-btn">
+                    拒絕賄賂 (清廉度 +5, 香火不變)
+                </button>
+                <button onclick="handleCorruption(false)" class="btn-base corruption-btn">
+                    收受賄賂 (香火 +5000, 清廉度 -30)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 一般事件彈窗 (General Modal for other events) -->
+    <div id="generalEventModal" class="hidden fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 z-50">
+        <div class="container-card w-full max-w-lg rounded-xl p-6 sm:p-8 text-center">
+            <h2 id="generalEventTitle" class="text-2xl font-bold mb-4 text-[#8b5e3c]"></h2>
+            <p id="generalEventText" class="mb-6 text-lg"></p>
+            <div id="generalEventOptions" class="flex flex-col sm:flex-row justify-center gap-4">
+                <!-- Buttons will be generated by JavaScript -->
+            </div>
+        </div>
+    </div>
+
+    <!-- 遊戲結束彈窗 -->
+    <div id="gameOverModal" class="hidden fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 z-50">
+        <div class="container-card w-full max-w-lg rounded-xl p-6 sm:p-8 text-center">
+            <h2 id="gameOverTitle" class="text-3xl font-bold mb-4 text-[#8b5e3c]"></h2>
+            <p id="gameOverMessage" class="mb-6 text-lg"></p>
+            <button onclick="resetGame()" class="btn-base bg-blue-500 hover:bg-blue-600 text-white">
+                重新開始
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 全域變數
+        let incense = 10000;         // 香火值 (初始值，模擬剛被祭拜完)
+        const MAX_INCENSE = 36500;   // 香火值上限 (維持原值，作為進度條分母)
+        const GAME_DAYS = 100;       // 遊戲天數縮短為 100 日
+        let integrity = 100;         // 清廉度 (初始 100)
+        let gameDay = 0;             // 遊戲日
+        let gameLoopInterval;        // 遊戲主循環計時器
+        let feastCooldown = 30;      // 牲牢冷卻日
+        let refusalCount = 0;        // 拒絕賄賂次數
+
+        // 遊戲元素的 DOM 引用
+        const $ = id => document.getElementById(id);
+        const $incenseBar = $('incenseBar');
+        const $incenseValueDisplay = $('incenseValueDisplay');
+        const $integrityDisplay = $('integrityDisplay');
+        const $gameDayDisplay = $('gameDayDisplay');
+        const $messageBox = $('messageBox');
+        const $feastButton = $('feastButton');
+        const $feastCooldown = $('feastCooldown');
+        const $corruptionModal = $('corruptionModal');
+        const $gameOverModal = $('gameOverModal');
+        const $incenseStatus = $('incenseStatus');
+        const $refusalCountDisplay = $('refusalCountDisplay');
+        
+        // 新增的通用事件彈窗元素
+        const $generalEventModal = $('generalEventModal');
+        const $generalEventTitle = $('generalEventTitle');
+        const $generalEventText = $('generalEventText');
+        const $generalEventOptions = $('generalEventOptions');
+
+        // --- 核心遊戲邏輯 ---
+
+        /**
+         * 啟動或重置遊戲狀態
+         */
+        function initGame() {
+            // 清除舊的循環，如果存在
+            if (gameLoopInterval) clearInterval(gameLoopInterval);
+
+            // 初始化變數
+            incense = 10000;
+            integrity = 100;
+            gameDay = 0;
+            feastCooldown = 30;
+            refusalCount = 0;
+
+            // 初始化 UI
+            $messageBox.innerHTML = '<p class="text-gray-600">遊戲開始：土地公顧某曰：「我現為本處土地神，雖作土地，往往受餓。」</p>';
+            $gameOverModal.classList.add('hidden');
+            $corruptionModal.classList.add('hidden');
+            $generalEventModal.classList.add('hidden');
+            $('actionArea').classList.remove('opacity-50', 'pointer-events-none');
+            updateUI();
+
+            // 啟動主循環
+            gameLoopInterval = setInterval(gameLoop, 1000); // 1秒 = 1遊戲日
+        }
+
+        /**
+         * 遊戲主循環 (每秒執行一次)
+         */
+        function gameLoop() {
+            // 1. 日期推進
+            gameDay++;
+
+            // 2. 香火消耗 (清官的日常飢餓)
+            // 清廉度越低，香火消耗可能略微降低，模擬被動收賄的誘惑
+            const baseDrain = 50 + (100 - integrity) * 0.1; 
+            incense = Math.max(0, incense - baseDrain);
+
+            // 3. 冷卻時間減少
+            if (feastCooldown > 0) {
+                feastCooldown--;
+            }
+
+            // 4. 更新 UI
+            updateUI();
+
+            // 5. 檢查勝利/失敗
+            checkGameStatus();
+
+            // 6. 隨機事件觸發 (新增的事件統籌機制)
+            // 每日 20% 機率觸發隨機事件
+            if (gameDay > 5 && Math.random() < 0.20) { 
+                triggerRandomEvent();
+            }
+        }
+
+        /**
+         * 更新所有遊戲介面元素
+         */
+        function updateUI() {
+            // 香火值/進度條
+            const percent = (incense / MAX_INCENSE) * 100;
+            $incenseBar.style.width = `${Math.min(100, percent)}%`;
+            $incenseValueDisplay.textContent = `${Math.round(incense)} / ${MAX_INCENSE}`;
+
+            // 香火狀態提示
+            if (incense > MAX_INCENSE * 0.8) {
+                $incenseStatus.textContent = '土地公非常飽足，可捱許久。';
+                $incenseStatus.classList.remove('text-red-600', 'text-orange-600');
+                $incenseStatus.classList.add('text-green-600');
+            } else if (incense > MAX_INCENSE * 0.4) {
+                $incenseStatus.textContent = '土地公溫飽，尚無大礙。';
+                $incenseStatus.classList.remove('text-red-600', 'text-green-600');
+                $incenseStatus.classList.add('text-orange-600');
+            } else {
+                $incenseStatus.textContent = '🚨 土地公腹內空虛，快要受餓了！';
+                $incenseStatus.classList.remove('text-orange-600', 'text-green-600');
+                $incenseStatus.classList.add('text-red-600');
+            }
+
+
+            // 數字顯示
+            $gameDayDisplay.textContent = gameDay;
+            $integrityDisplay.textContent = Math.round(integrity);
+            $refusalCountDisplay.textContent = refusalCount;
+
+            // 冷卻時間按鈕
+            if (feastCooldown > 0) {
+                $feastButton.disabled = true;
+                $feastButton.classList.add('opacity-50', 'cursor-not-allowed');
+                $feastCooldown.textContent = `下次供奉：剩 ${feastCooldown} 日`;
+            } else {
+                $feastButton.disabled = false;
+                $feastButton.classList.remove('opacity-50', 'cursor-not-allowed');
+                $feastCooldown.textContent = '可供奉，準備牲牢祭之！';
+            }
+
+            // 清廉度顏色提示
+            if (integrity < 30) {
+                $integrityDisplay.classList.remove('text-green-700', 'text-orange-700');
+                $integrityDisplay.classList.add('text-red-700');
+            } else if (integrity < 70) {
+                $integrityDisplay.classList.remove('text-green-700', 'text-red-700');
+                $integrityDisplay.classList.add('text-orange-700');
+            } else {
+                $integrityDisplay.classList.remove('text-red-700', 'text-orange-700');
+                $integrityDisplay.classList.add('text-green-700');
+            }
+        }
+
+        /**
+         * 點擊供奉小額香火
+         * @param {number} amount
+         */
+        function addIncense(amount) {
+            incense = Math.min(MAX_INCENSE, incense + amount);
+            logMessage(`🙏 地方信眾供奉小額香火，增加 ${amount} 香火值。`);
+            updateUI();
+        }
+
+        /**
+         * 點擊具牲牢祭之
+         */
+        function triggerFeast() {
+            const feastAmount = 20000; // 模擬一次大祭祀的巨大增幅
+            incense = Math.min(MAX_INCENSE, incense + feastAmount);
+            feastCooldown = 30; // 重置冷卻時間
+            logMessage(`🍗 張望齡具牲牢祭之！土地公飽食一頓，增加 ${feastAmount} 香火值。`);
+            updateUI();
+        }
+
+        // --- 通用事件處理函數 ---
+
+        /**
+         * 顯示通用事件彈窗
+         * @param {string} title - 標題
+         * @param {string} text - 事件描述
+         * @param {Array<{label: string, style: string, action: () => void}>} options - 按鈕選項
+         */
+        function showGeneralEventModal(title, text, options) {
+            clearInterval(gameLoopInterval); // 暫停遊戲
+            $('actionArea').classList.add('opacity-50', 'pointer-events-none');
+            
+            $generalEventTitle.textContent = title;
+            $generalEventText.textContent = text;
+            $generalEventOptions.innerHTML = ''; // 清除舊按鈕
+
+            options.forEach(option => {
+                const button = document.createElement('button');
+                // style: integrity-btn, corruption-btn, or custom classes like 'bg-gray-500 hover:bg-gray-600 text-white'
+                button.className = `btn-base ${option.style}`;
+                button.textContent = option.label;
+                button.onclick = () => {
+                    $generalEventModal.classList.add('hidden');
+                    $('actionArea').classList.remove('opacity-50', 'pointer-events-none');
+                    option.action(); // 執行按鈕動作
+                    updateUI();
+                    gameLoopInterval = setInterval(gameLoop, 1000); // 恢復遊戲
+                };
+                $generalEventOptions.appendChild(button);
+            });
+
+            $generalEventModal.classList.remove('hidden');
+        }
+
+        /**
+         * 統籌隨機事件觸發
+         */
+        function triggerRandomEvent() {
+            // 事件權重：賄賂 (40%), 報恩 (30%), 巡查 (30%), 瘧疾復發 (20%) - 調整為 4:3:3:2
+            const events = [
+                { func: triggerCorruptionEvent, weight: 4 }, 
+                { func: triggerGratitudeEvent, weight: 3 },  
+                { func: triggerInspectionEvent, weight: 3 },
+                { func: triggerIllnessEvent, weight: 2 }  // 新增的瘧疾事件
+            ];
+
+            const totalWeight = events.reduce((sum, e) => sum + e.weight, 0);
+            let randomNum = Math.random() * totalWeight;
+
+            for (const event of events) {
+                if (randomNum < event.weight) {
+                    event.func();
+                    return;
+                }
+                randomNum -= event.weight;
+            }
+        }
+
+        // --- 事件 1: 腐敗事件 ---
+
+        /**
+         * 觸發腐敗事件彈窗
+         */
+        function triggerCorruptionEvent() {
+            clearInterval(gameLoopInterval); // 暫停遊戲
+            $corruptionModal.classList.remove('hidden');
+            $('actionArea').classList.add('opacity-50', 'pointer-events-none');
+            logMessage('🚨 地方鬼棍出現，欲行賄賂。請做決策！');
+        }
+
+        /**
+         * 處理玩家對賄賂的決策
+         * @param {boolean} refused - True: 拒絕, False: 接受
+         */
+        function handleCorruption(refused) {
+            $corruptionModal.classList.add('hidden');
+            $('actionArea').classList.remove('opacity-50', 'pointer-events-none');
+
+            if (refused) {
+                // 拒絕賄賂
+                integrity = Math.min(100, integrity + 5);
+                refusalCount++;
+                logMessage(`✅ 土地公怒斥鬼棍！「非分之財，我終不受。」清廉度增加 5 點。`);
+            } else {
+                // 接受賄賂
+                const bribeAmount = 5000;
+                incense = Math.min(MAX_INCENSE, incense + bribeAmount);
+                integrity = Math.max(0, integrity - 30); // 大幅降低清廉度
+                logMessage(`❌ 土地公一時心軟收受賄賂！香火增加 ${bribeAmount}，但清廉度大幅下降 30 點！`);
+            }
+
+            updateUI();
+            gameLoopInterval = setInterval(gameLoop, 1000); // 恢復遊戲
+        }
+
+        // --- 事件 2: 知恩圖報 ---
+
+        /**
+         * 事件 2: 知恩圖報 (Gratitude Offering)
+         */
+        function triggerGratitudeEvent() {
+            const gratitudeAmount = Math.round(MAX_INCENSE * 0.1); // 10% of MAX_INCENSE
+            logMessage(`💡 張望齡所救之女派人送來厚禮。請做決策！`);
+
+            showGeneralEventModal(
+                '🙏 知恩圖報：救命之恩的香火',
+                `張望齡幼年曾救一女，今其女知兄病重，特來奉探。她帶來了 ${gratitudeAmount} 香火作為報答。`,
+                [
+                    {
+                        label: '收下香火 (香火 +10%)',
+                        style: 'integrity-btn', // 綠色按鈕
+                        action: () => {
+                            incense = Math.min(MAX_INCENSE, incense + gratitudeAmount);
+                            logMessage(`✅ 土地公收下知恩圖報的香火，增加 ${gratitudeAmount} 香火。此為義財，清廉度不變。`);
+                        }
+                    },
+                    {
+                        label: '客氣拒絕 (清廉度 +3)',
+                        style: 'bg-gray-500 hover:bg-gray-600 text-white',
+                        action: () => {
+                            integrity = Math.min(100, integrity + 3);
+                            logMessage('💡 土地公顧某認為這份恩情已還，婉拒厚禮，清廉度略增 3 點。');
+                        }
+                    }
+                ]
+            );
+        }
+
+        // --- 事件 3: 上司巡查 ---
+
+        /**
+         * 事件 3: 上司巡查 (Superior Inspection)
+         */
+        function triggerInspectionEvent() {
+            logMessage(`🏢 陰司上級發來公文，要求土地公顧某前往「解應酬」。請做決策！`);
+
+            showGeneralEventModal(
+                '💼 陰司巡查：解應酬者，可望超升',
+                `上級要求土地公準備「應酬」事宜，這將花費 ${Math.round(incense * 0.1)} 香火（交際費）。若不處理，恐遭穿小鞋。`,
+                [
+                    {
+                        label: '硬氣拒絕 (清廉度 +10)',
+                        style: 'integrity-btn',
+                        action: () => {
+                            integrity = Math.min(100, integrity + 10);
+                            logMessage('✅ 土地公堅決不解應酬！清廉度大幅增加 10 點。顧某堅持清廉，只求大計卓薦。');
+                        }
+                    },
+                    {
+                        label: '解應酬 (香火 -10%)',
+                        style: 'bg-red-500 hover:bg-red-600 text-white',
+                        action: () => {
+                            const cost = Math.round(incense * 0.1);
+                            incense = Math.max(0, incense - cost);
+                            integrity = Math.max(0, integrity - 5); // 應酬略微傷及清廉
+                            logMessage(`❌ 土地公勉強「解應酬」，香火消耗 ${cost}，清廉度下降 5 點。顧某嘆道：「解應酬者，可望格外超升。」`);
+                        }
+                    }
+                ]
+            );
+        }
+
+        // --- 事件 4: 張望齡的瘧疾復發 (新事件) ---
+
+        /**
+         * 事件 4: 張望齡的瘧疾復發
+         */
+        function triggerIllnessEvent() {
+            // 消耗當前香火值的 15% 作為救治神力
+            const cost = Math.round(incense * 0.15); 
+            logMessage(`🙇 張望齡病瘧復發，情況危急！請決定土地公是否耗損神力相助。`);
+
+            showGeneralEventModal(
+                '🙇 張望齡病瘧復發',
+                `您（張望齡）的瘧疾突然復發，熱重難耐。土地公顧某感念您的恩情，決意出手相助，但此舉將耗損 ${cost} 香火作為救治神力。`,
+                [
+                    {
+                        label: `耗損神力救助 (香火 -${cost}, 清廉度 +3)`,
+                        style: 'corruption-btn', // 消耗重要資源，用紅色警示
+                        action: () => {
+                            incense = Math.max(0, incense - cost);
+                            integrity = Math.min(100, integrity + 3); 
+                            logMessage(`✅ 土地公消耗 ${cost} 香火，施展神力為您治病！此舉展現仁德，清廉度略增 3 點。`);
+                        }
+                    },
+                    {
+                        label: '堅持原則，順應天命 (清廉度 +10)',
+                        style: 'integrity-btn', // 綠色按鈕
+                        action: () => {
+                            integrity = Math.min(100, integrity + 10);
+                            logMessage('💡 土地公顧某堅持神職原則，不以公器徇私，由您自行調養。清廉度大幅增加 10 點。');
+                        }
+                    }
+                ]
+            );
+        }
+
+        // --- 遊戲狀態檢查與結束 ---
+
+        /**
+         * 檢查遊戲是否結束
+         */
+        function checkGameStatus() {
+            if (gameDay >= GAME_DAYS) { // 檢查是否達到 100 日
+                // 勝利條件：撐滿一百日，等待陰司大計
+                endGame(true);
+            } else if (incense <= 0) {
+                // 失敗條件 1：香火值歸零，土地公餓死
+                endGame(false, "飢餓而亡", `土地公因清廉不收賄，地方香火稀少，在第 ${gameDay} 日飢餓而亡。正直之士難為啊！`);
+            } else if (integrity <= 0) {
+                // 失敗條件 2：清廉度歸零，被罷官
+                endGame(false, "清廉度喪失", `土地公貪汙腐敗，清廉度歸零，在第 ${gameDay} 日被陰司罷免官職。`);
+            }
+        }
+
+        /**
+         * 結束遊戲並顯示結果
+         * @param {boolean} isWin
+         * @param {string} title
+         * @param {string} message
+         */
+        function endGame(isWin, title = "大計卓異，清官超升！", message = "") {
+            clearInterval(gameLoopInterval); // 停止遊戲循環
+            $('actionArea').classList.add('opacity-50', 'pointer-events-none');
+
+            if (isWin) {
+                // 勝利訊息基於清廉度 (100日結束)
+                let finalMessage;
+                
+                // 1. 卓異：高清廉度 + 拒絕賄賂 (清官路線)
+                if (integrity >= 90 && refusalCount >= 3) {
+                    finalMessage = `恭喜！土地公成功清廉地捱過了 **${GAME_DAYS}** 日，且拒絕了 ${refusalCount} 次賄賂。顧某夢中言：<strong>「我受君恩，可挨到陰司大計，望薦卓異矣！」</strong>`;
+                } 
+                // 2. 超升：低清廉度 (走應酬路線)
+                else if (integrity < 50) {
+                    finalMessage = `土地公捱過 **${GAME_DAYS}** 日，但清廉度僅剩 ${Math.round(integrity)}。顧某夢中言：「解應酬者，可望<strong>格外超升</strong>；做清官者，只好大計卓薦。」您讓顧某走了捷徑。`;
+                }
+                // 3. 中庸：中等清廉度 (保官路線)
+                else { 
+                    finalMessage = `土地公順利捱過 **${GAME_DAYS}** 日，清廉度為 ${Math.round(integrity)}。總算保住了官位，只待大計審核，應可卓薦。`;
+                }
+                $('gameOverTitle').textContent = "🎉 挑戰成功：陰司大計到來！";
+                $('gameOverMessage').innerHTML = finalMessage;
+            } else {
+                // 失敗訊息
+                $('gameOverTitle').textContent = `💀 遊戲結束：土地公 ${title}`;
+                $('gameOverMessage').textContent = message;
+            }
+
+            $gameOverModal.classList.remove('hidden');
+        }
+
+        /**
+         * 重設遊戲
+         */
+        function resetGame() {
+            initGame();
+        }
+
+        /**
+         * 在訊息框中記錄動作
+         * @param {string} message
+         */
+        function logMessage(message) {
+            const logEntry = document.createElement('p');
+            logEntry.className = 'text-sm text-gray-700 border-b border-gray-200 py-1';
+            logEntry.innerHTML = `[日 ${gameDay}] ${message}`;
+            $messageBox.prepend(logEntry);
+            if ($messageBox.children.length > 5) {
+                $messageBox.removeChild($messageBox.lastChild);
+            }
+        }
+
+        // 頁面加載完成後啟動遊戲
+        window.onload = initGame;
+    </script>
+</body>
+</html>
